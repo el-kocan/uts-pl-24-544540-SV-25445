@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BorrowingController;
 use App\Http\Controllers\Api\EquipmentController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\MetricsController;
@@ -32,4 +33,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Equipment CRUD
     Route::apiResource('equipments', EquipmentController::class);
+
+    // Equipment Borrowings (P11b)
+    Route::get('/borrowings', [BorrowingController::class, 'index']);
+    Route::post('/borrowings', [BorrowingController::class, 'store']);
+    Route::post('/borrowings/{id}/return', [BorrowingController::class, 'returnEquipment']);
 });
