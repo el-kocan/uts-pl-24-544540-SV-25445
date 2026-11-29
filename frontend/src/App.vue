@@ -54,9 +54,21 @@
           <span class="sidebar-title">Lab Inventory</span>
         </div>
         <nav class="sidebar-nav">
-          <a href="#" class="nav-item active">
+          <a
+            href="#"
+            :class="['nav-item', activeTab === 'equipments' ? 'active' : '']"
+            @click.prevent="activeTab = 'equipments'"
+          >
             <span class="nav-icon">📦</span>
             <span>Peralatan</span>
+          </a>
+          <a
+            href="#"
+            :class="['nav-item', activeTab === 'borrowings' ? 'active' : '']"
+            @click.prevent="switchToBorrowings"
+          >
+            <span class="nav-icon">📋</span>
+            <span>Peminjaman</span>
           </a>
         </nav>
         <div class="sidebar-footer">
@@ -68,6 +80,8 @@
 
       <!-- Main Content -->
       <main class="main-content">
+        <!-- Equipments Tab -->
+        <template v-if="activeTab === 'equipments'">
         <!-- Header -->
         <header class="content-header">
           <div>
@@ -177,6 +191,83 @@
             </table>
           </div>
         </div>
+        </template>
+
+        <!-- Borrowings Tab (P11b) -->
+        <template v-else>
+          <header class="content-header">
+            <div>
+              <h2 class="page-title">Peminjaman Alat Lab</h2>
+              <p class="page-subtitle">Catat peminjaman &amp; pengembalian (maks. 3 aktif per peminjam)</p>
+            </div>
+            <button @click="openBorrowModal" class="btn btn-primary">
+              <span>+ Catat Peminjaman</span>
+            </button>
+          </header>
+
+          <div v-if="alertMessage" :class="['alert', alertType === 'success' ? 'alert-success' : 'alert-error']">
+            {{ alertMessage }}
+          </div>
+
+          <div class="table-card">
+            <div class="table-header">
+              <h3>Riwayat &amp; Peminjaman Aktif</h3>
+              <button @click="loadBorrowings" class="btn btn-ghost">🔄 Refresh</button>
+            </div>
+
+            <div v-if="borrowingsLoading" class="table-loading">
+              <div class="spinner-large"></div>
+              <p>Memuat data peminjaman...</p>
+            </div>
+
+            <div v-else-if="borrowings.length === 0" class="table-empty">
+              <div class="empty-icon">📋</div>
+              <p>Belum ada transaksi peminjaman alat</p>
+              <button @click="openBorrowModal" class="btn btn-primary">Catat Peminjaman Pertama</button>
+            </div>
+
+            <div v-else class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Nama Alat</th>
+                    <th>Peminjam</th>
+                    <th>NIM / NIP</th>
+                    <th>Qty</th>
+                    <th>Status</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(b, idx) in borrowings" :key="b.id" class="table-row">
+                    <td class="text-muted">{{ idx + 1 }}</td>
+                    <td class="font-medium">{{ b.equipment?.name || ('Alat #' + b.equipment_id) }}</td>
+                    <td>{{ b.borrower_name }}</td>
+                    <td class="text-mono">{{ b.borrower_identifier }}</td>
+                    <td class="text-center font-medium">{{ b.quantity }}</td>
+                    <td>
+                      <span :class="['badge', b.status === 'borrowed' ? 'badge-warning' : 'badge-success']">
+                        {{ b.status === 'borrowed' ? 'Dipinjam' : 'Dikembalikan' }}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        v-if="b.status === 'borrowed'"
+                        @click="handleReturn(b)"
+                        class="btn btn-sm btn-edit"
+                        :disabled="returningId === b.id"
+                      >
+                        {{ returningId === b.id ? '...' : '↩️ Kembalikan' }}
+                      </button>
+                      <span v-else class="text-muted">Selesai</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </template>
       </main>
     </div>
 
@@ -259,6 +350,64 @@
         </div>
       </div>
     </div>
+
+    <!-- Modal Catat Peminjaman (P11b) -->
+    <div v-if="showBorrowModal" class="modal-overlay" @click.self="closeBorrowModal">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Catat Peminjaman Alat</h3>
+          <button @click="closeBorrowModal" class="btn-close">✕</button>
+        </div>
+
+        <form @submit.prevent="handleBorrowSubmit" class="modal-form">
+          <div class="form-group">
+            <label>Pilih Alat *</label>
+            <select v-model.number="borrowForm.equipment_id" required>
+              <option value="">-- Pilih Alat Laboratorium --</option>
+              <option v-for="eq in equipments" :key="eq.id" :value="eq.id">
+                {{ eq.name }} ({{ conditionLabel(eq.condition) }}, Total Stok: {{ eq.quantity }})
+              </option>
+            </select>
+            <span v-if="borrowErrors.equipment_id" class="field-error">{{ borrowErrors.equipment_id[0] }}</span>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Nama Peminjam *</label>
+              <input v-model="borrowForm.borrower_name" type="text" placeholder="Budi Santoso" required />
+              <span v-if="borrowErrors.borrower_name" class="field-error">{{ borrowErrors.borrower_name[0] }}</span>
+            </div>
+            <div class="form-group">
+              <label>NIM / NIP Peminjam *</label>
+              <input v-model="borrowForm.borrower_identifier" type="text" placeholder="24/54454/SV/25445" required />
+              <span v-if="borrowErrors.borrower_identifier" class="field-error">{{ borrowErrors.borrower_identifier[0] }}</span>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Jumlah Pinjam *</label>
+              <input v-model.number="borrowForm.quantity" type="number" min="1" required />
+              <span v-if="borrowErrors.quantity" class="field-error">{{ borrowErrors.quantity[0] }}</span>
+            </div>
+            <div class="form-group">
+              <label>Catatan (Opsional)</label>
+              <input v-model="borrowForm.notes" type="text" placeholder="Keperluan praktikum" />
+            </div>
+          </div>
+
+          <div v-if="borrowSubmitError" class="alert alert-error">{{ borrowSubmitError }}</div>
+
+          <div class="modal-actions">
+            <button type="button" @click="closeBorrowModal" class="btn btn-ghost">Batal</button>
+            <button type="submit" class="btn btn-primary" :disabled="borrowSubmitLoading">
+              <span v-if="borrowSubmitLoading" class="spinner"></span>
+              {{ borrowSubmitLoading ? 'Menyimpan...' : 'Catat Peminjaman' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -268,6 +417,7 @@ import apiClient from './api/axios.js'
 
 // =================== STATE ===================
 const isLoggedIn = ref(!!localStorage.getItem('auth_token'))
+const activeTab = ref('equipments')
 
 // Login
 const loginForm = ref({ email: '', password: '' })
@@ -298,6 +448,16 @@ const submitError = ref('')
 const showDeleteModal = ref(false)
 const deletingEquipment = ref(null)
 const deleteLoading = ref(false)
+
+// Borrowings (P11b)
+const borrowings = ref([])
+const borrowingsLoading = ref(false)
+const showBorrowModal = ref(false)
+const borrowForm = ref({ equipment_id: '', borrower_name: '', borrower_identifier: '', quantity: 1, notes: '' })
+const borrowErrors = ref({})
+const borrowSubmitLoading = ref(false)
+const borrowSubmitError = ref('')
+const returningId = ref(null)
 
 // =================== COMPUTED ===================
 const filteredEquipments = computed(() => {
@@ -438,6 +598,72 @@ async function handleDelete() {
     showAlert('Gagal menghapus peralatan.', 'error')
   } finally {
     deleteLoading.value = false
+  }
+}
+
+// =================== BORROWINGS (P11b) ===================
+async function switchToBorrowings() {
+  activeTab.value = 'borrowings'
+  await Promise.all([loadEquipments(), loadBorrowings()])
+}
+
+async function loadBorrowings() {
+  borrowingsLoading.value = true
+  try {
+    const res = await apiClient.get('/borrowings')
+    borrowings.value = res.data.data || []
+  } catch (err) {
+    showAlert('Gagal memuat data peminjaman.', 'error')
+  } finally {
+    borrowingsLoading.value = false
+  }
+}
+
+function openBorrowModal() {
+  borrowForm.value = { equipment_id: '', borrower_name: '', borrower_identifier: '', quantity: 1, notes: '' }
+  borrowErrors.value = {}
+  borrowSubmitError.value = ''
+  showBorrowModal.value = true
+}
+
+function closeBorrowModal() {
+  showBorrowModal.value = false
+}
+
+async function handleBorrowSubmit() {
+  borrowSubmitLoading.value = true
+  borrowErrors.value = {}
+  borrowSubmitError.value = ''
+  try {
+    const res = await apiClient.post('/borrowings', borrowForm.value)
+    const created = res.data.data
+    borrowings.value.unshift(created)
+    closeBorrowModal()
+    showAlert('Peminjaman alat berhasil dicatat!')
+  } catch (err) {
+    if (err.response?.status === 422) {
+      borrowErrors.value = err.response.data.errors || {}
+      borrowSubmitError.value = err.response.data.message || 'Peminjaman ditolak karena aturan validasi/bisnis.'
+    } else {
+      borrowSubmitError.value = err.response?.data?.message || 'Terjadi kesalahan. Coba lagi.'
+    }
+  } finally {
+    borrowSubmitLoading.value = false
+  }
+}
+
+async function handleReturn(borrowing) {
+  returningId.value = borrowing.id
+  try {
+    const res = await apiClient.post(`/borrowings/${borrowing.id}/return`)
+    const updated = res.data.data
+    const idx = borrowings.value.findIndex(b => b.id === updated.id)
+    if (idx !== -1) borrowings.value[idx] = updated
+    showAlert('Alat berhasil dikembalikan!')
+  } catch (err) {
+    showAlert(err.response?.data?.message || 'Gagal mengembalikan alat.', 'error')
+  } finally {
+    returningId.value = null
   }
 }
 

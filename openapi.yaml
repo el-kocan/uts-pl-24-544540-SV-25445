@@ -1,0 +1,214 @@
+openapi: 3.0.3
+info:
+  title: Lab Equipment Tracker - Borrowings API
+  version: 1.0.0
+  description: Kontrak API untuk fitur peminjaman dan pengembalian alat laboratorium (P11b).
+
+servers:
+  - url: http://localhost:8000/api
+    description: Local / Docker Backend Server
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum
+
+  schemas:
+    Borrowing:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        equipment_id:
+          type: integer
+          example: 2
+        user_id:
+          type: integer
+          example: 1
+        borrower_name:
+          type: string
+          example: "Budi Santoso"
+        borrower_identifier:
+          type: string
+          example: "24/54454/SV/25445"
+        quantity:
+          type: integer
+          example: 1
+        status:
+          type: string
+          enum: [borrowed, returned]
+          example: "borrowed"
+        borrowed_at:
+          type: string
+          format: date-time
+        returned_at:
+          type: string
+          format: date-time
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+          example: "Praktikum Jaringan Komputer"
+        equipment:
+          type: object
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+            serial_number:
+              type: string
+            condition:
+              type: string
+              enum: [baik, rusak_ringan, rusak_berat]
+
+    CreateBorrowingRequest:
+      type: object
+      required:
+        - equipment_id
+        - borrower_name
+        - borrower_identifier
+        - quantity
+      properties:
+        equipment_id:
+          type: integer
+          example: 1
+        borrower_name:
+          type: string
+          maxLength: 255
+          example: "Budi Santoso"
+        borrower_identifier:
+          type: string
+          maxLength: 100
+          example: "24/54454/SV/25445"
+        quantity:
+          type: integer
+          minimum: 1
+          example: 1
+        notes:
+          type: string
+          nullable: true
+          example: "Untuk praktikum KEPL"
+
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+
+    ValidationErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+security:
+  - bearerAuth: []
+
+paths:
+  /borrowings:
+    get:
+      summary: Daftar seluruh transaksi peminjaman alat
+      tags: [Borrowings]
+      responses:
+        '200':
+          description: Daftar peminjaman berhasil diambil
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Borrowing'
+        '401':
+          description: Unauthorized (token tidak ada atau tidak valid)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    post:
+      summary: Mencatat peminjaman alat baru
+      tags: [Borrowings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBorrowingRequest'
+      responses:
+        '201':
+          description: Peminjaman berhasil dicatat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Borrowing'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validasi input gagal atau aturan bisnis dilanggar (kuota > 3, alat rusak_berat, atau stok kurang)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+
+  /borrowings/{id}/return:
+    post:
+      summary: Mengembalikan alat yang sedang dipinjam
+      tags: [Borrowings]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Alat berhasil dikembalikan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Borrowing'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Transaksi peminjaman tidak ditemukan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Transaksi peminjaman sudah berstatus returned sebelumnya
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
