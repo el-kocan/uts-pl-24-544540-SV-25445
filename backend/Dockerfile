@@ -1,7 +1,8 @@
 FROM dunglas/frankenphp:1.3.6-php8.3-alpine
 
-# Install required PHP extensions
-RUN install-php-extensions \
+# Apply Alpine security patches and install required PHP extensions
+RUN apk update && apk upgrade --no-cache \
+    && install-php-extensions \
     pdo_mysql \
     opcache
 
