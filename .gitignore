@@ -1,6 +1,20 @@
-# Ignoralkan file environment
+# Environment files (never commit real secrets)
 .env
+.env.*
+!.env.example
 
-# Ignoralkan log
+# Private keys, certificates, and credential files
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+secrets/
+
+# Logs
 *.log
 laravel_install.log
+
+# OS files
+.DS_Store
+Thumbs.db
