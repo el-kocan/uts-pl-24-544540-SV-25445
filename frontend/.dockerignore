@@ -1,2 +1,32 @@
-node_modules/
+# Version control & IDE
 .git/
+.gitignore
+.vscode/
+.idea/
+
+# Environment & secrets
+.env
+.env.*
+*.local
+*.pem
+*.key
+
+# Dependencies & local build output (built inside multi-stage Docker)
+node_modules/
+dist/
+dist-ssr/
+
+# Test files & coverage
+tests/
+__tests__/
+*.test.*
+*.spec.*
+vitest.config.*
+jest.config.*
+coverage/
+
+# Logs & Docker metadata
+*.log
+Dockerfile
+.dockerignore
+README.md

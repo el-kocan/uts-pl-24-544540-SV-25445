@@ -1,19 +1,36 @@
-FROM dunglas/frankenphp:1.3-php8.3-alpine
+FROM dunglas/frankenphp:1.3.6-php8.3-alpine
 
-# Install system dependencies and PHP extensions
+# Install required PHP extensions
 RUN install-php-extensions \
     pdo_mysql \
     opcache
 
-# Install Composer
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+# Pin Composer to an explicit patch version
+COPY --from=composer:2.8.4 /usr/bin/composer /usr/bin/composer
+
+# Create dedicated non-root user and prepare writable runtime directories
+RUN addgroup -g 1000 -S appgroup \
+    && adduser -u 1000 -S appuser -G appgroup \
+    && mkdir -p /app /data/caddy /config/caddy /tmp/composer \
+    && chown -R appuser:appgroup /app /data /config /tmp/composer
 
 WORKDIR /app
 
-# Layer caching: copy dependency manifests first
-COPY composer.json composer.lock ./
+# Copy entrypoint with proper ownership and executable permissions
+COPY --chown=appuser:appgroup docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod 755 /usr/local/bin/docker-entrypoint.sh
 
-# Install dependencies without scripts/autoloader for caching
+# Switch to non-root user before installing dependencies and copying code
+USER appuser
+
+ENV COMPOSER_HOME=/tmp/composer \
+    XDG_CONFIG_HOME=/config \
+    XDG_DATA_HOME=/data
+
+# Layer caching: copy dependency manifests first
+COPY --chown=appuser:appgroup composer.json composer.lock ./
+
+# Install production dependencies without dev packages
 RUN composer install \
     --no-dev \
     --no-scripts \
@@ -21,18 +38,12 @@ RUN composer install \
     --prefer-dist \
     --no-interaction
 
-# Copy full application source
-COPY . .
+# Copy application source with non-root ownership
+COPY --chown=appuser:appgroup . .
 
-# Generate optimized autoloader
-RUN composer dump-autoload --optimize
-
-# Set permissions
-RUN chmod -R 775 storage bootstrap/cache
-
-# Copy and set entrypoint
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+# Ensure Laravel writable directories exist and generate optimized autoloader
+RUN mkdir -p storage/framework/sessions storage/framework/views storage/framework/cache storage/logs bootstrap/cache \
+    && composer dump-autoload --no-dev --optimize
 
 EXPOSE 8000
 

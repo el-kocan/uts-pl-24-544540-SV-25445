@@ -1,3 +1,29 @@
+# Version control & IDE
+.git/
+.gitignore
+.vscode/
+.idea/
+
+# Environment & secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Dependencies (installed cleanly inside container)
 vendor/
 node_modules/
-.git/
+
+# Test files & test artifacts
+tests/
+phpunit.xml
+.phpunit.cache/
+.phpunit.result.cache
+
+# Logs, local databases & build metadata
+storage/logs/*.log
+*.log
+*.sqlite*
+Dockerfile
+.dockerignore
+README.md
