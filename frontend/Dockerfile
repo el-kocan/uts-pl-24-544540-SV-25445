@@ -18,6 +18,7 @@ RUN apk update && apk upgrade --no-cache
 
 # Copy custom Nginx configuration and built assets owned by non-root user
 COPY --chown=nginx:nginx nginx.conf /etc/nginx/conf.d/default.conf
+COPY --chown=nginx:nginx security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=builder --chown=nginx:nginx /app/dist /usr/share/nginx/html
 
 EXPOSE 8080
